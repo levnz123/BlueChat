@@ -1,0 +1,202 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BlueChat</title>
+<style>
+body {
+  margin: 0;
+  font-family: Arial;
+  background: #edf5ff;
+  color: #17365d;
+}
+main {
+  max-width: 430px;
+  margin: auto;
+  padding: 25px;
+  padding-top: 70px;
+}
+h1 {
+  text-align: center;
+  color: #0878df;
+  font-size: 38px;
+}
+p { text-align: center; color: #718096; }
+input {
+  width: 100%;
+  padding: 16px;
+  margin: 9px 0;
+  border: 1px solid #cbdcf0;
+  border-radius: 12px;
+  box-sizing: border-box;
+  font-size: 16px;
+}
+button {
+  width: 100%;
+  padding: 16px;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: #0878df;
+  color: white;
+  font-size: 16px;
+}
+#mensaje {
+  color: #0878df;
+  overflow-wrap: anywhere;
+}
+#principal { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>💬 BlueChat</h1>
+  <p>Conectando personas, creando momentos.</p>
+
+  <section id="registro">
+    <h3>Iniciar con tu teléfono</h3>
+
+    <input
+      id="telefono"
+      type="tel"
+      placeholder="+51 999 999 999"
+    >
+
+    <div id="recaptcha-container"></div>
+
+    <button id="enviar">Enviar código SMS</button>
+
+    <div id="verificacion" hidden>
+      <input
+        id="codigo"
+        type="text"
+        inputmode="numeric"
+        placeholder="Código de verificación"
+      >
+      <button id="confirmar">Verificar código</button>
+    </div>
+
+    <p id="mensaje"></p>
+  </section>
+
+  <section id="principal">
+    <h2>¡Bienvenido a BlueChat!</h2>
+    <p id="usuario"></p>
+    <button id="salir">Cerrar sesión</button>
+  </section>
+</main>
+
+<script type="module">
+import {
+  initializeApp
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+
+import {
+  getAuth,
+  RecaptchaVerifier,
+  signInWithPhoneNumber,
+  onAuthStateChanged,
+  signOut
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+
+// PEGA AQUÍ TU CONFIGURACIÓN DE FIREBASE
+const firebaseConfig = {
+  apiKey: "AIzaSyD_Q6uCzijCMaUtMoLciPuribAOU21XxSc",
+  authDomain: "bluechat-44db2.firebaseapp.com",
+  projectId: "bluechat-44db2",
+  storageBucket: "bluechat-44db2.firebasestorage.app",
+  messagingSenderId: "1090769517206",
+  appId: "1:1090769517206:web:fb00d69b0fd787389ca0b7"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+
+let verifier = null;
+let confirmation = null;
+
+const mensaje = document.getElementById("mensaje");
+
+function mostrarMensaje(texto) {
+  mensaje.textContent = texto;
+}
+
+onAuthStateChanged(auth, (user) => {
+  if (user) {
+    document.getElementById("registro").style.display = "none";
+    document.getElementById("principal").style.display = "block";
+    document.getElementById("usuario").textContent =
+      "Teléfono: " + user.phoneNumber;
+  } else {
+    document.getElementById("registro").style.display = "block";
+    document.getElementById("principal").style.display = "none";
+  }
+});
+
+document.getElementById("enviar").addEventListener("click", async () => {
+  const telefono = document.getElementById("telefono").value.trim();
+
+  if (!/^\+[1-9]\d{7,14}$/.test(telefono)) {
+    mostrarMensaje("Escribe el número con código internacional. Ejemplo: +51999999999");
+    return;
+  }
+
+  try {
+    mostrarMensaje("Preparando verificación...");
+
+    if (verifier) {
+      verifier.clear();
+      verifier = null;
+    }
+
+    verifier = new RecaptchaVerifier(auth, "recaptcha-container", {
+      size: "normal"
+    });
+
+    await verifier.render();
+
+    confirmation = await signInWithPhoneNumber(
+      auth,
+      telefono,
+      verifier
+    );
+
+    document.getElementById("verificacion").hidden = false;
+    mostrarMensaje("Código enviado. Revisa tus SMS.");
+
+  } catch (error) {
+    console.error(error);
+    mostrarMensaje("No se pudo enviar el código: " + error.code);
+    if (verifier) {
+      verifier.clear();
+      verifier = null;
+    }
+  }
+});
+
+document.getElementById("confirmar").addEventListener("click", async () => {
+  const codigo = document.getElementById("codigo").value.trim();
+
+  if (!confirmation || !codigo) {
+    mostrarMensaje("Primero solicita el código SMS.");
+    return;
+  }
+
+  try {
+    await confirmation.confirm(codigo);
+    mostrarMensaje("¡Cuenta verificada!");
+  } catch (error) {
+    console.error(error);
+    mostrarMensaje("Código incorrecto o vencido.");
+  }
+});
+
+document.getElementById("salir").addEventListener("click", async () => {
+  await signOut(auth);
+  mostrarMensaje("Sesión cerrada.");
+});
+</script>
+</body>
+</html>
