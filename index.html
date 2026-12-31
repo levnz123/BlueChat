@@ -8,7 +8,7 @@
 <style>
 body {
   margin: 0;
-  font-family: Arial;
+  font-family: Arial, sans-serif;
   background: #edf5ff;
   color: #17365d;
 }
@@ -16,11 +16,11 @@ main {
   max-width: 430px;
   margin: auto;
   padding: 25px;
-  padding-top: 70px;
+  padding-top: 60px;
 }
 h1 {
-  text-align: center;
   color: #0878df;
+  text-align: center;
   font-size: 38px;
 }
 p { text-align: center; color: #718096; }
@@ -43,11 +43,9 @@ button {
   color: white;
   font-size: 16px;
 }
-#mensaje {
-  color: #0878df;
-  overflow-wrap: anywhere;
-}
+.secondary { background: #164b83; }
 #principal { display: none; }
+#mensaje { overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -56,52 +54,43 @@ button {
   <p>Conectando personas, creando momentos.</p>
 
   <section id="registro">
-    <h3>Iniciar con tu teléfono</h3>
+    <h3>Bienvenido a BlueChat</h3>
 
-    <input
-      id="telefono"
-      type="tel"
-      placeholder="+51 999 999 999"
-    >
+    <input id="correo" type="email"
+      placeholder="Correo electrónico">
 
-    <div id="recaptcha-container"></div>
+    <input id="clave" type="password"
+      placeholder="Contraseña">
 
-    <button id="enviar">Enviar código SMS</button>
-
-    <div id="verificacion" hidden>
-      <input
-        id="codigo"
-        type="text"
-        inputmode="numeric"
-        placeholder="Código de verificación"
-      >
-      <button id="confirmar">Verificar código</button>
-    </div>
+    <button id="crear">Crear cuenta</button>
+    <button id="entrar" class="secondary">
+      Iniciar sesión
+    </button>
 
     <p id="mensaje"></p>
   </section>
 
   <section id="principal">
-    <h2>¡Bienvenido a BlueChat!</h2>
+    <h2>¡Bienvenido!</h2>
     <p id="usuario"></p>
     <button id="salir">Cerrar sesión</button>
   </section>
 </main>
 
 <script type="module">
-import {
-  initializeApp
-} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import { initializeApp } from
+"https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 
 import {
   getAuth,
-  RecaptchaVerifier,
-  signInWithPhoneNumber,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
   onAuthStateChanged,
-  signOut
-} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+  signOut,
+  sendEmailVerification
+} from
+"https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
-// PEGA AQUÍ TU CONFIGURACIÓN DE FIREBASE
 const firebaseConfig = {
   apiKey: "AIzaSyD_Q6uCzijCMaUtMoLciPuribAOU21XxSc",
   authDomain: "bluechat-44db2.firebaseapp.com",
@@ -114,89 +103,68 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 
-let verifier = null;
-let confirmation = null;
-
 const mensaje = document.getElementById("mensaje");
 
-function mostrarMensaje(texto) {
+function mostrar(texto) {
   mensaje.textContent = texto;
 }
 
-onAuthStateChanged(auth, (user) => {
-  if (user) {
-    document.getElementById("registro").style.display = "none";
-    document.getElementById("principal").style.display = "block";
-    document.getElementById("usuario").textContent =
-      "Teléfono: " + user.phoneNumber;
-  } else {
-    document.getElementById("registro").style.display = "block";
-    document.getElementById("principal").style.display = "none";
-  }
-});
+document.getElementById("crear").onclick = async () => {
+  const correo = document.getElementById("correo").value.trim();
+  const clave = document.getElementById("clave").value;
 
-document.getElementById("enviar").addEventListener("click", async () => {
-  const telefono = document.getElementById("telefono").value.trim();
-
-  if (!/^\+[1-9]\d{7,14}$/.test(telefono)) {
-    mostrarMensaje("Escribe el número con código internacional. Ejemplo: +51999999999");
+  if (!correo || !clave) {
+    mostrar("Completa tu correo y contraseña.");
     return;
   }
 
   try {
-    mostrarMensaje("Preparando verificación...");
-
-    if (verifier) {
-      verifier.clear();
-      verifier = null;
-    }
-
-    verifier = new RecaptchaVerifier(auth, "recaptcha-container", {
-      size: "normal"
-    });
-
-    await verifier.render();
-
-    confirmation = await signInWithPhoneNumber(
-      auth,
-      telefono,
-      verifier
+    const credencial = await createUserWithEmailAndPassword(
+      auth, correo, clave
     );
 
-    document.getElementById("verificacion").hidden = false;
-    mostrarMensaje("Código enviado. Revisa tus SMS.");
+    await sendEmailVerification(credencial.user);
+    mostrar("Cuenta creada. Revisa tu correo para verificarla.");
 
   } catch (error) {
-    console.error(error);
-    mostrarMensaje("No se pudo enviar el código: " + error.code);
-    if (verifier) {
-      verifier.clear();
-      verifier = null;
-    }
+    mostrar("Error: " + error.message);
   }
-});
+};
 
-document.getElementById("confirmar").addEventListener("click", async () => {
-  const codigo = document.getElementById("codigo").value.trim();
-
-  if (!confirmation || !codigo) {
-    mostrarMensaje("Primero solicita el código SMS.");
-    return;
-  }
+document.getElementById("entrar").onclick = async () => {
+  const correo = document.getElementById("correo").value.trim();
+  const clave = document.getElementById("clave").value;
 
   try {
-    await confirmation.confirm(codigo);
-    mostrarMensaje("¡Cuenta verificada!");
+    const credencial = await signInWithEmailAndPassword(
+      auth, correo, clave
+    );
+
+    if (!credencial.user.emailVerified) {
+      await signOut(auth);
+      mostrar("Primero verifica tu correo electrónico.");
+      return;
+    }
+
   } catch (error) {
-    console.error(error);
-    mostrarMensaje("Código incorrecto o vencido.");
+    mostrar("Error: " + error.message);
+  }
+};
+
+onAuthStateChanged(auth, user => {
+  document.getElementById("registro").style.display =
+    user ? "none" : "block";
+
+  document.getElementById("principal").style.display =
+    user ? "block" : "none";
+
+  if (user) {
+    document.getElementById("usuario").textContent =
+      user.email;
   }
 });
 
-document.getElementById("salir").addEventListener("click", async () => {
-  await signOut(auth);
-  mostrarMensaje("Sesión cerrada.");
-});
+document.getElementById("salir").onclick = () => signOut(auth);
 </script>
 </body>
 </html>
